@@ -109,6 +109,11 @@
       .stat-value { font-size: 18px; }
       th, td { padding: 6px 6px; font-size: 13px; }
     }
+    /* Ẩn cột Cao sóng (m) trên giao diện nhưng vẫn giữ nguyên tính toán */
+    th:nth-child(9),
+    td:nth-child(9) {
+      display: none;
+    }
   </style>
 </head>
 <body>
