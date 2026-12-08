@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tính Thể Tích Xếp Xe Carton (Offline)</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #1a56db;
+      --primary-hover: #1e429f;
+      --danger: #c81e1e;
+      --danger-hover: #9b1c1c;
+      --border: #d1d5db;
+      --text: #111827;
+      --muted: #6b7280;
+      --accent-bg: #fef9c3;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); }
+    .container { max-width: 1200px; margin: 0 auto; }
+    .topbar {
+      display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center;
+      background: var(--card); padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    h1 { margin: 0; font-size: 19px; line-height: 1.3; }
+    .sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: 100%; }
+    .trip-label { display: flex; align-items: center; gap: 6px; flex: 1 1 220px; font-size: 14px; }
+    .trip-label select { flex: 1; min-width: 0; }
+    select, input {
+      padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px;
+      font-size: 14px; background: #fff; color: var(--text); min-height: 38px;
+    }
+    button {
+      padding: 8px 13px; border: none; border-radius: 6px; font-size: 13.5px; font-weight: 600;
+      cursor: pointer; background: var(--primary); color: #fff; min-height: 38px; touch-action: manipulation;
+    }
+    button:hover { background: var(--primary-hover); }
+    button.secondary { background: #e5e7eb; color: #111827; }
+    button.secondary:hover { background: #d1d5db; }
+    button.danger { background: var(--danger); }
+    button.danger:hover { background: var(--danger-hover); }
+    button.danger-outline {
+      background: #fff5f5; color: var(--danger); border: 1px solid #f8b4b4;
+    }
+    button.danger-outline:hover { background: #fde8e8; }
+
+    .summary-bar {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px;
+    }
+    .stat-card {
+      background: var(--card); padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border);
+    }
+    .stat-label { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.02em; }
+    .stat-value { font-size: 20px; font-weight: 700; margin-top: 4px; }
+    .stat-value.highlight { background: var(--accent-bg); display: inline-block; padding: 2px 8px; border-radius: 6px; }
+
+    .card {
+      background: var(--card); border-radius: 10px; border: 1px solid var(--border); overflow: hidden;
+    }
+    .table-wrap {
+      overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%;
+    }
+    table { width: 100%; min-width: 880px; border-collapse: collapse; font-size: 13.5px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 7px 8px; text-align: left; vertical-align: middle; }
+    th { background: #f9fafb; font-weight: 600; white-space: nowrap; }
+
+    /* Cố định cột STT khi cuộn ngang trên điện thoại */
+    th:first-child, td:first-child {
+      position: sticky; left: 0; z-index: 2; background: #f9fafb;
+      box-shadow: 2px 0 4px -2px rgba(0,0,0,0.12); text-align: center;
+    }
+    td:first-child { background: #ffffff; font-weight: 600; color: var(--muted); }
+
+    td input, td select { width: 100%; padding: 6px 8px; font-size: 14px; min-height: 36px; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .muted { color: var(--muted); }
+    .actions-row {
+      padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 10px;
+      justify-content: space-between; align-items: center; background: #fafafa;
+    }
+    .note { margin-top: 12px; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+
+    @media (min-width: 768px) {
+      body { padding: 20px; }
+      .controls { width: auto; }
+      .trip-label { flex: 0 1 auto; }
+      .summary-bar { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+      .stat-value { font-size: 22px; }
+    }
+
+    @media (max-width: 600px) {
+      body { padding: 10px; }
+      .topbar { padding: 12px; }
+      .controls button { flex: 1 1 auto; }
+      .stat-value { font-size: 18px; }
+      th, td { padding: 6px 6px; font-size: 13px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <div>
+        <h1>Ứng dụng tính thể tích xếp xe các loại hộp Carton</h1>
+        <div class="sub">Created by md</div>
+      </div>
+      <div class="controls">
+        <label class="trip-label">Chuyến xe:
+          <select id="tripSelect" onchange="switchTrip(this.value)"></select>
+        </label>
+        <button onclick="createNewTrip()">+ Chuyến mới</button>
+        <button class="danger" onclick="clearCurrentTripRows()">Xóa nhanh dòng</button>
+        <button class="danger-outline" onclick="deleteAllTrips()">Xóa tất cả chuyến</button>
+        <button class="secondary" onclick="exportTripCSV()">Xuất CSV</button>
+      </div>
+    </div>
+
+    <div class="summary-bar">
+      <div class="stat-card">
+        <div class="stat-label">Tổng thể tích xếp xe (m³)</div>
+        <div class="stat-value highlight" id="totalVolume">0,0 m³</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Tổng số lượng hộp / sản phẩm</div>
+        <div class="stat-value" id="totalQty">0</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 48px;">STT</th>
+              <th style="width: 155px;">Quy cách (DxRxC mm)</th>
+              <th class="num" style="width: 82px;">Dài (m)</th>
+              <th class="num" style="width: 82px;">Rộng (m)</th>
+              <th class="num" style="width: 82px;">Cao (m)</th>
+              <th style="width: 175px;">Loại sản phẩm</th>
+              <th style="width: 92px;">Sóng</th>
+              <th class="num" style="width: 95px;">Số lượng</th>
+              <th class="num" style="width: 98px;">Cao sóng (m)</th>
+              <th class="num" style="width: 112px;">Thể tích (m³)</th>
+              <th style="width: 52px;">Xóa</th>
+            </tr>
+          </thead>
+          <tbody id="rowsBody"></tbody>
+        </table>
+      </div>
+      <div class="actions-row">
+        <button class="secondary" onclick="addRow()">+ Thêm dòng</button>
+        <div class="muted" id="tripMeta"></div>
+      </div>
+    </div>
+
+    <div class="note">
+      Mua thịt bò liên hệ 093 163 3133
+    </div>
+  </div>
+
+  <script>
+    // === BẢNG TRA CỨU DỄ SỬA (Tương ứng sheet PL1) ===
+    const PRODUCT_TYPES = [
+      "Hộp thường",
+      "Hộp ghép mảnh",
+      "Hộp pizza cài trong",
+      "Hộp pizza cài ngoài",
+      "Hộp nắp gài đáy khóa",
+      "Hộp giày gài",
+      "Hộp âm dương",
+      "Hộp nắp chồng nắp",
+      "Hộp không đáy",
+      "Quây",
+      "Vách ngăn",
+      "Tấm lót",
+      "Vành khuyên"
+    ];
+
+    // Cao sóng tính theo mm (tương ứng PL1!D:E), chia 1000 ra mét (tương ứng cột K)
+    const FLUTE_SPECS = {
+      "A": 4.7,
+      "C": 4.2,
+      "B": 3.0,
+      "E": 1.6,
+      "F": 0.8,
+      "AB": 7.5,
+      "BC": 7.0,
+      "BE": 4.3,
+      "CE": 5.3,
+      "BCE": 8.5,
+      "ACB": 11.8
+    };
+
+    const STORAGE_KEY = "carton_trips_offline_v3";
+    let state = loadState();
+
+    function createEmptyRow() {
+      return { spec: "", productType: "Hộp thường", flute: "BC", qty: "" };
+    }
+
+    function createTripObj(index) {
+      const now = new Date();
+      const stamp = now.toLocaleDateString("vi-VN") + " " + now.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+      return {
+        id: "trip_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        name: `Chuyến ${index} (${stamp})`,
+        rows: Array.from({ length: 10 }, createEmptyRow)
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.trips) && parsed.trips.length > 0) return parsed;
+        }
+      } catch (e) {}
+      const firstTrip = createTripObj(1);
+      return { activeTripId: firstTrip.id, trips: [firstTrip] };
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function getActiveTrip() {
+      return state.trips.find(t => t.id === state.activeTripId) || state.trips[0];
+    }
+
+    function parseSpec(specStr) {
+      if (!specStr) return { l: 0, w: 0, h: 0 };
+      const parts = String(specStr).trim().split(/[xX*×]/).map(s => parseFloat(s.replace(",", ".")));
+      if (parts.length < 3 || parts.some(n => isNaN(n) || n <= 0)) return { l: 0, w: 0, h: 0 };
+      return { l: parts[0] / 1000, w: parts[1] / 1000, h: parts[2] / 1000 };
+    }
+
+    // Công thức khớp chính xác với ô J3 & K3 trên sheet PRD MASTER
+    function calcRowVolume(row) {
+      const g = (row.productType || "").trim();
+      const { l: d, w: e, h: f } = parseSpec(row.spec);
+      const i = parseFloat(row.qty) || 0;
+      const k = (FLUTE_SPECS[row.flute] || 0) / 1000;
+
+      if (!g || k <= 0 || (d <= 0 && e <= 0 && f <= 0 && i <= 0)) {
+        return { l: d, w: e, h: f, fluteM: k, vol: 0 };
+      }
+
+      let base = 0;
+      if (g === "Hộp ghép mảnh" || g === "Hộp thường") {
+        base = (d + e) * (e + f) * 2.2 * (2 + i);
+      } else if (g === "Vách ngăn" || g === "Tấm lót" || g === "Vành khuyên") {
+        base = d * e * i;
+      } else if (g === "Hộp pizza cài trong" || g === "Hộp pizza cài ngoài") {
+        base = (d + 2 * f) * 2 * (e + f) * i;
+      } else if (g === "Hộp giày gài") {
+        base = (d + 4 * f) * (2 * e + 3 * f) * i;
+      } else if (g === "Hộp nắp gài đáy khóa") {
+        base = 2 * (d + e) * (f + 2 * e) * i;
+      } else if (g === "Hộp âm dương") {
+        base = (d + 4 * f) * (e + 4 * f) * i;
+      } else if (g === "Hộp nắp chồng nắp") {
+        base = (d + e) * (2 * e + f) * 2.2 * i;
+      } else if (g === "Hộp không đáy") {
+        base = (d + e) * (e + 0.5 * f) * 2.2 * i;
+      } else if (g === "Quây") {
+        base = (d + e) * f * 2.2 * i;
+      } else {
+        base = 0;
+      }
+
+      const vol = base * k;
+      return { l: d, w: e, h: f, fluteM: k, vol };
+    }
+
+    function render() {
+      const trip = getActiveTrip();
+      state.activeTripId = trip.id;
+
+      const selectEl = document.getElementById("tripSelect");
+      selectEl.innerHTML = state.trips
+        .map(t => `<option value="${t.id}" ${t.id === trip.id ? "selected" : ""}>${t.name}</option>`)
+        .join("");
+
+      document.getElementById("tripMeta").textContent = `Đang xem: ${trip.name} • Tổng số chuyến: ${state.trips.length} • Số dòng: ${trip.rows.length}`;
+
+      const tbody = document.getElementById("rowsBody");
+      tbody.innerHTML = "";
+
+      let sumVol = 0;
+      let sumQty = 0;
+
+      trip.rows.forEach((row, idx) => {
+        const { l, w, h, fluteM, vol } = calcRowVolume(row);
+        const qtyNum = parseFloat(row.qty) || 0;
+        sumVol += vol;
+        sumQty += qtyNum;
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${idx + 1}</td>
+          <td><input type="text" placeholder="vd: 360x250x160" value="${row.spec || ""}" onchange="onFieldChange(${idx}, 'spec', this.value)" /></td>
+          <td class="num">${l ? l.toFixed(4).replace(".", ",") : ""}</td>
+          <td class="num">${w ? w.toFixed(4).replace(".", ",") : ""}</td>
+          <td class="num">${h ? h.toFixed(4).replace(".", ",") : ""}</td>
+          <td>
+            <select onchange="onFieldChange(${idx}, 'productType', this.value)">
+              ${PRODUCT_TYPES.map(pt => `<option value="${pt}" ${row.productType === pt ? "selected" : ""}>${pt}</option>`).join("")}
+            </select>
+          </td>
+          <td>
+            <select onchange="onFieldChange(${idx}, 'flute', this.value)">
+              ${Object.keys(FLUTE_SPECS).map(fl => `<option value="${fl}" ${row.flute === fl ? "selected" : ""}>${fl}</option>`).join("")}
+            </select>
+          </td>
+          <td><input type="number" inputmode="numeric" min="0" step="1" class="num" value="${row.qty ?? ""}" onchange="onFieldChange(${idx}, 'qty', this.value)" /></td>
+          <td class="num">${fluteM ? fluteM.toFixed(4).replace(".", ",") : "0,0000"}</td>
+          <td class="num"><strong>${vol > 0 ? vol.toFixed(2).replace(".", ",") : ""}</strong></td>
+          <td><button class="secondary" onclick="deleteRow(${idx})" title="Xóa dòng">✕</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      document.getElementById("totalVolume").textContent = sumVol.toFixed(1).replace(".", ",") + " m³";
+      document.getElementById("totalQty").textContent = sumQty.toLocaleString("vi-VN");
+      saveState();
+    }
+
+    function onFieldChange(idx, field, value) {
+      const trip = getActiveTrip();
+      trip.rows[idx][field] = value;
+      render();
+    }
+
+    function addRow() {
+      getActiveTrip().rows.push(createEmptyRow());
+      render();
+    }
+
+    function deleteRow(idx) {
+      const trip = getActiveTrip();
+      trip.rows.splice(idx, 1);
+      if (trip.rows.length === 0) trip.rows.push(createEmptyRow());
+      render();
+    }
+
+    function clearCurrentTripRows() {
+      const trip = getActiveTrip();
+      trip.rows = Array.from({ length: 10 }, createEmptyRow);
+      render();
+    }
+
+    function deleteAllTrips() {
+      const count = state.trips.length;
+      const ok = confirm(`Bạn có chắc muốn xóa toàn bộ ${count} chuyến xe đã lưu không? Dữ liệu sẽ không thể khôi phục.`);
+      if (!ok) return;
+
+      const freshTrip = createTripObj(1);
+      state = { activeTripId: freshTrip.id, trips: [freshTrip] };
+      localStorage.removeItem(STORAGE_KEY);
+      render();
+    }
+
+    function createNewTrip() {
+      const nextNum = state.trips.length + 1;
+      const newTrip = createTripObj(nextNum);
+      state.trips.unshift(newTrip);
+      state.activeTripId = newTrip.id;
+      render();
+    }
+
+    function switchTrip(tripId) {
+      state.activeTripId = tripId;
+      render();
+    }
+
+    function exportTripCSV() {
+      const trip = getActiveTrip();
+      const header = ["STT", "Quy cach (mm)", "Dai (m)", "Rong (m)", "Cao (m)", "Loai san pham", "Song", "So luong", "Cao song (m)", "The tich (m3)"];
+      const lines = [header.join(",")];
+      trip.rows.forEach((r, i) => {
+        const { l, w, h, fluteM, vol } = calcRowVolume(r);
+        lines.push([
+          i + 1,
+          `"${r.spec || ""}"`,
+          l.toFixed(4),
+          w.toFixed(4),
+          h.toFixed(4),
+          `"${r.productType || ""}"`,
+          r.flute || "",
+          parseFloat(r.qty) || 0,
+          fluteM.toFixed(4),
+          vol.toFixed(2)
+        ].join(","));
+      });
+      const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${trip.name.replace(/[^a-zA-Z0-9_-]/g, "_")}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    render();
+  </script>
+</body>
+</html>
