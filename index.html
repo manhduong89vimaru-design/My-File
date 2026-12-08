@@ -48,6 +48,15 @@
     }
     button.danger-outline:hover { background: #fde8e8; }
 
+    .trip-info-bar {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+      background: var(--card); padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .field-group { display: flex; flex-direction: column; gap: 4px; }
+    .field-group label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .field-group input { width: 100%; }
+
     .summary-bar {
       display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px;
     }
@@ -95,6 +104,7 @@
     @media (max-width: 600px) {
       body { padding: 10px; }
       .topbar { padding: 12px; }
+      .trip-info-bar { grid-template-columns: 1fr; padding: 12px; }
       .controls button { flex: 1 1 auto; }
       .stat-value { font-size: 18px; }
       th, td { padding: 6px 6px; font-size: 13px; }
@@ -116,6 +126,17 @@
         <button class="danger" onclick="clearCurrentTripRows()">Xóa nhanh dòng</button>
         <button class="danger-outline" onclick="deleteAllTrips()">Xóa tất cả chuyến</button>
         <button class="secondary" onclick="exportTripCSV()">Xuất CSV</button>
+      </div>
+    </div>
+
+    <div class="trip-info-bar">
+      <div class="field-group">
+        <label for="plateInput">Biển số xe</label>
+        <input type="text" id="plateInput" placeholder="vd: 89C-123.45" oninput="onTripMetaChange('plateNumber', this.value)" />
+      </div>
+      <div class="field-group">
+        <label for="driverInput">Tên tài xế giao hàng</label>
+        <input type="text" id="driverInput" placeholder="vd: Nguyễn Văn A" oninput="onTripMetaChange('driverName', this.value)" />
       </div>
     </div>
 
@@ -208,6 +229,8 @@
       return {
         id: "trip_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
         name: `Chuyến ${index} (${stamp})`,
+        plateNumber: "",
+        driverName: "",
         rows: Array.from({ length: 10 }, createEmptyRow)
       };
     }
@@ -217,7 +240,13 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && Array.isArray(parsed.trips) && parsed.trips.length > 0) return parsed;
+          if (parsed && Array.isArray(parsed.trips) && parsed.trips.length > 0) {
+            parsed.trips.forEach(t => {
+              if (typeof t.plateNumber !== "string") t.plateNumber = "";
+              if (typeof t.driverName !== "string") t.driverName = "";
+            });
+            return parsed;
+          }
         }
       } catch (e) {}
       const firstTrip = createTripObj(1);
@@ -230,6 +259,32 @@
 
     function getActiveTrip() {
       return state.trips.find(t => t.id === state.activeTripId) || state.trips[0];
+    }
+
+    function getTripOptionLabel(t) {
+      const extras = [t.plateNumber, t.driverName].map(v => (v || "").trim()).filter(Boolean);
+      return extras.length ? `${t.name} — ${extras.join(" | ")}` : t.name;
+    }
+
+    function updateTripSelectOptions() {
+      const trip = getActiveTrip();
+      const selectEl = document.getElementById("tripSelect");
+      selectEl.innerHTML = state.trips
+        .map(t => `<option value="${t.id}" ${t.id === trip.id ? "selected" : ""}>${getTripOptionLabel(t)}</option>`)
+        .join("");
+    }
+
+    function updateTripMetaText() {
+      const trip = getActiveTrip();
+      const plate = (trip.plateNumber || "").trim();
+      const driver = (trip.driverName || "").trim();
+      const vehicleInfo = [
+        plate ? `Biển số: ${plate}` : "",
+        driver ? `Tài xế: ${driver}` : ""
+      ].filter(Boolean).join(" • ");
+
+      document.getElementById("tripMeta").textContent =
+        `Đang xem: ${trip.name}${vehicleInfo ? ` (${vehicleInfo})` : ""} • Tổng số chuyến: ${state.trips.length} • Số dòng: ${trip.rows.length}`;
     }
 
     function parseSpec(specStr) {
@@ -281,12 +336,10 @@
       const trip = getActiveTrip();
       state.activeTripId = trip.id;
 
-      const selectEl = document.getElementById("tripSelect");
-      selectEl.innerHTML = state.trips
-        .map(t => `<option value="${t.id}" ${t.id === trip.id ? "selected" : ""}>${t.name}</option>`)
-        .join("");
-
-      document.getElementById("tripMeta").textContent = `Đang xem: ${trip.name} • Tổng số chuyến: ${state.trips.length} • Số dòng: ${trip.rows.length}`;
+      updateTripSelectOptions();
+      document.getElementById("plateInput").value = trip.plateNumber || "";
+      document.getElementById("driverInput").value = trip.driverName || "";
+      updateTripMetaText();
 
       const tbody = document.getElementById("rowsBody");
       tbody.innerHTML = "";
@@ -327,6 +380,14 @@
 
       document.getElementById("totalVolume").textContent = sumVol.toFixed(1).replace(".", ",") + " m³";
       document.getElementById("totalQty").textContent = sumQty.toLocaleString("vi-VN");
+      saveState();
+    }
+
+    function onTripMetaChange(field, value) {
+      const trip = getActiveTrip();
+      trip[field] = value;
+      updateTripSelectOptions();
+      updateTripMetaText();
       saveState();
     }
 
@@ -380,8 +441,14 @@
 
     function exportTripCSV() {
       const trip = getActiveTrip();
+      const metaRows = [
+        `Chuyen xe,"${(trip.name || "").replace(/"/g, '""')}"`,
+        `Bien so xe,"${(trip.plateNumber || "").replace(/"/g, '""')}"`,
+        `Tai xe giao hang,"${(trip.driverName || "").replace(/"/g, '""')}"`,
+        ""
+      ];
       const header = ["STT", "Quy cach (mm)", "Dai (m)", "Rong (m)", "Cao (m)", "Loai san pham", "Song", "So luong", "Cao song (m)", "The tich (m3)"];
-      const lines = [header.join(",")];
+      const lines = [...metaRows, header.join(",")];
       trip.rows.forEach((r, i) => {
         const { l, w, h, fluteM, vol } = calcRowVolume(r);
         lines.push([
@@ -401,7 +468,9 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${trip.name.replace(/[^a-zA-Z0-9_-]/g, "_")}.csv`;
+      const plateSlug = (trip.plateNumber || "").trim().replace(/[^a-zA-Z0-9_-]/g, "_");
+      const nameSlug = trip.name.replace(/[^a-zA-Z0-9_-]/g, "_");
+      a.download = `${plateSlug ? `${plateSlug}_` : ""}${nameSlug}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     }
