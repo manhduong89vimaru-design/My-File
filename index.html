@@ -220,7 +220,7 @@
     let state = loadState();
 
     function createEmptyRow() {
-      return { spec: "", productType: "Hộp thường", flute: "BC", qty: "" };
+      return { spec: "", productType: "Hộp thường", flute: "A", qty: "" };
     }
 
     function createTripObj(index) {
@@ -439,32 +439,66 @@
       render();
     }
 
-    function exportTripCSV() {
+function exportTripCSV() {
       const trip = getActiveTrip();
-      const metaRows = [
-        `Chuyen xe,"${(trip.name || "").replace(/"/g, '""')}"`,
-        `Bien so xe,"${(trip.plateNumber || "").replace(/"/g, '""')}"`,
-        `Tai xe giao hang,"${(trip.driverName || "").replace(/"/g, '""')}"`,
-        ""
+      const sep = ";";
+      const esc = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+
+      let sumQty = 0;
+      let sumVol = 0;
+
+      const header = [
+        "STT",
+        "Quy cach (mm)",
+        "Dai (m)",
+        "Rong (m)",
+        "Cao (m)",
+        "Loai san pham",
+        "Song",
+        "So luong",
+        "The tich (m3)"
       ];
-      const header = ["STT", "Quy cach (mm)", "Dai (m)", "Rong (m)", "Cao (m)", "Loai san pham", "Song", "So luong", "Cao song (m)", "The tich (m3)"];
-      const lines = [...metaRows, header.join(",")];
+
+      const lines = [
+        ["Chuyen xe", esc(trip.name)].join(sep),
+        ["Bien so xe", esc(trip.plateNumber || "")].join(sep),
+        ["Tai xe giao hang", esc(trip.driverName || "")].join(sep),
+        "",
+        header.join(sep)
+      ];
+
       trip.rows.forEach((r, i) => {
-        const { l, w, h, fluteM, vol } = calcRowVolume(r);
+        const { l, w, h, vol } = calcRowVolume(r);
+        const qtyNum = parseFloat(r.qty) || 0;
+        sumQty += qtyNum;
+        sumVol += vol;
+
         lines.push([
           i + 1,
-          `"${r.spec || ""}"`,
-          l.toFixed(4),
-          w.toFixed(4),
-          h.toFixed(4),
-          `"${r.productType || ""}"`,
-          r.flute || "",
-          parseFloat(r.qty) || 0,
-          fluteM.toFixed(4),
-          vol.toFixed(2)
-        ].join(","));
+          esc(r.spec || ""),
+          l.toFixed(4).replace(".", ","),
+          w.toFixed(4).replace(".", ","),
+          h.toFixed(4).replace(".", ","),
+          esc(r.productType || ""),
+          esc(r.flute || ""),
+          qtyNum,
+          vol.toFixed(2).replace(".", ",")
+        ].join(sep));
       });
-      const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+
+      lines.push([
+        "",
+        esc("TONG CONG"),
+        "",
+        "",
+        "",
+        "",
+        "",
+        sumQty,
+        sumVol.toFixed(2).replace(".", ",")
+      ].join(sep));
+
+      const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -474,7 +508,6 @@
       a.click();
       URL.revokeObjectURL(url);
     }
-
     render();
   </script>
 </body>
